@@ -8,11 +8,6 @@ IN="${1:?usage: html2pdf.sh <input.html> [output.pdf]}"
 OUT="${2:-${IN%.*}.pdf}"
 [ -f "$IN" ] || { echo "error: $IN が無い" >&2; exit 1; }
 
-# Chrome/Chromium の実行パスを優先順位で探す。見つからなければ何も出力せずreturn 1
-#   1. CHROME_BIN（エスケープハッチ、実行可能なら最優先）
-#   2. PATH上の google-chrome 系（ローカル環境の既定経路）
-#   3. macOS の既定インストール先
-#   4. Playwright 同梱のChromium（クラウドコンテナ向けフォールバック）
 find_chrome() {
     if [ -n "${CHROME_BIN:-}" ] && [ -x "${CHROME_BIN:-}" ]; then
         echo "$CHROME_BIN"; return 0
@@ -36,7 +31,6 @@ find_chrome() {
     else
         roots+=("$HOME/.cache/ms-playwright" "$HOME/Library/Caches/ms-playwright")
     fi
-    # フルのChromiumを優先し、headless_shell は最後の手段にする
     local root pat f hits
     shopt -s nullglob
     for pat in "chromium-*/chrome-linux/chrome" \
@@ -78,7 +72,6 @@ ABS="$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$IN")"
 
 [ -f "$OUT" ] || { echo "error: PDF 生成に失敗" >&2; exit 1; }
 
-# ページ数と用紙サイズを報告（無言で妙な版面を納品しないため）
 python3 - "$OUT" <<'PY'
 import sys, re
 d = open(sys.argv[1], "rb").read()

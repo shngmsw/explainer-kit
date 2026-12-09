@@ -53,7 +53,6 @@ def die(message, code=2):
 
 
 def resolve_svg_lint(explicit):
-    """svg-lint.mjs の場所を決める。見つからなければ exit 2。"""
     candidates = []
     if explicit:
         candidates.append(Path(explicit).expanduser())
@@ -94,7 +93,6 @@ def ensure_xmlns(block):
 
 
 def extract(html_path, out_dir):
-    """HTML からインラインSVGを切り出す。[(svgファイル, 図番号, 開始行), ...] を返す。"""
     source = html_path.read_text(encoding="utf-8", errors="replace")
     figures = []
     for index, match in enumerate(SVG_BLOCK_RE.finditer(source), start=1):
