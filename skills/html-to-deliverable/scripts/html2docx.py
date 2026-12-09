@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """1枚もののHTMLを docx に変換する。図(インラインSVG)はChromeで画像化して埋め込む。
 
     python3 html2docx.py <input.html> [-o out.docx] [--scale 3] [--keep-figs DIR]
@@ -28,7 +27,6 @@ INK_SOFT = RGBColor(0x55,0x60,0x6B)
 ACCENT   = RGBColor(0x2E,0x5E,0x8C)
 GOTHIC, MINCHO = "游ゴシック", "游明朝"
 
-# HTML の色クラス → docx の色。プロジェクト固有色はここに足す
 COLORMAP = {
     "c-kintone": RGBColor(0x2E,0x5E,0x8C), "c-soumu": RGBColor(0x3D,0x7A,0x55),
     "c-keiri":   RGBColor(0x9A,0x6B,0x1F), "c-logi":  RGBColor(0x6B,0x4A,0x8C),
@@ -41,15 +39,7 @@ def clean(s):
     return unescape(re.sub(r"\s+", " ", s)).strip()
 
 
-# ── Chrome/Chromium 実行パスの解決 ──────────────────────────────
 def find_chrome():
-    """使えるChrome/Chromiumの実行パスを優先順位で探す。無ければNone。
-
-    1. 環境変数 CHROME_BIN（エスケープハッチ、実行可能なら最優先）
-    2. PATH上の google-chrome 系（ローカル環境の既定経路）
-    3. macOS の既定インストール先
-    4. Playwright 同梱のChromium（クラウドコンテナ向けフォールバック）
-    """
     env = os.environ.get("CHROME_BIN")
     if env and os.path.isfile(env) and os.access(env, os.X_OK):
         return env
@@ -70,7 +60,6 @@ def find_chrome():
     else:
         pw_roots += [os.path.expanduser("~/.cache/ms-playwright"),
                      os.path.expanduser("~/Library/Caches/ms-playwright")]
-    # フルのChromiumを優先し、headless_shell は最後の手段にする
     patterns = [
         "chromium-*/chrome-linux/chrome",
         "chromium-*/chrome-mac/Chromium.app/Contents/MacOS/Chromium",
@@ -78,7 +67,6 @@ def find_chrome():
     ]
 
     def build_no(path):
-        """パス中のビルド番号。文字列比較だと 999 > 1194 になるので数値で見る"""
         m = re.search(r"-(\d+)[/\\]", path)
         return int(m.group(1)) if m else -1
 
@@ -93,9 +81,7 @@ def find_chrome():
     return None
 
 
-# ── SVG → PNG ────────────────────────────────────────────────
 def render_figures(html, outdir, scale=3, chrome=None):
-    """<figure> 内のインラインSVGをPNG化。戻り値: [(png_path, caption)]"""
     os.makedirs(outdir, exist_ok=True)
     if chrome is None:
         chrome = find_chrome()
@@ -151,14 +137,11 @@ def render_figures(html, outdir, scale=3, chrome=None):
     return results
 
 
-# ── docx 組み立て ────────────────────────────────────────────
 class Builder:
     def __init__(self, doc, usable_cm):
         self.doc, self.W = doc, usable_cm
-        # 列の多い表を本文幅より広げる設定（1列増えるごとに WIDEN_STEP ずつ、MAXWIDEN 倍まで）
         self.WIDEN_STEP = 0.14
         self.MAXWIDEN = 1.9
-        # 列ごとの文字量の差を幅にどれだけ反映するか（1.0 で文字数に正比例）
         self.WIDTH_EXP = 0.78
 
     def setfont(self, r, size, bold=False, color=INK, font=GOTHIC):
@@ -166,7 +149,6 @@ class Builder:
         r.font.name = font; r._element.rPr.rFonts.set(qn('w:eastAsia'), font)
 
     def inline(self, frag):
-        """<strong>/<span class=hl|c-*>/<code>/<a href> → [(text,bold,color,url)]"""
         frag = re.sub(r"<br\s*/?>", "\n", frag)
         parts, pos = [], 0
         pat = re.compile(r'<(strong|b)>([\s\S]*?)</\1>'
@@ -199,7 +181,6 @@ class Builder:
         return [p for p in parts if p[0]]
 
     def linkrun(self, para, text, url, size=10.5, bold=False, color=None):
-        """ハイパーリンク付きの run を段落に足す。"""
         from docx.oxml.shared import qn as _qn
         part = para.part
         r_id = part.relate_to(url,
@@ -253,7 +234,6 @@ class Builder:
         tcPr.append(b)
 
     def h1(self, num, title, lead="", size=17, level=1):
-        """章見出し。Word の Heading スタイルを当ててアウトラインを効かせる。"""
         p = self.doc.add_paragraph(style=f"Heading {level}")
         pf = p.paragraph_format
         pf.space_before, pf.space_after, pf.keep_with_next = Pt(22), Pt(4), True
@@ -267,7 +247,6 @@ class Builder:
         if lead: self.para(lead, size=9.5, color=INK_SOFT, sa=13, ls=1.5)
 
     def h2(self, title, level=3):
-        """小見出し。既定は Heading 3（章が1〜2を使うため）。"""
         p = self.doc.add_paragraph(style=f"Heading {level}")
         pf = p.paragraph_format
         pf.space_before, pf.space_after, pf.keep_with_next = Pt(15), Pt(7), True
@@ -288,7 +267,6 @@ class Builder:
         self.doc.add_paragraph().paragraph_format.space_after = Pt(5)
 
     def code(self, text):
-        """<pre> をグレー背景の等幅ブロックとして出す"""
         t = self.doc.add_table(rows=1, cols=1); t.alignment = WD_TABLE_ALIGNMENT.CENTER
         c = t.cell(0,0); c.width = Cm(self.W)
         self.shade(c, "F2F1EC"); self.borders(c, accent="D8D2C4")
@@ -319,42 +297,33 @@ class Builder:
                 self.setfont(cp.add_run(t_), 9, b_, INK if b_ else INK_SOFT)
 
     def autowidths(self, grid, ncol):
-        """列ごとの中身の量から幅を配分する。均等割りだと ID 列が無駄に広くなる。"""
-        # 列ごとに「1行あたりの文字数」の代表値を取る（見出し行は軽めに見る）
         cols = [[] for _ in range(ncol)]
         for ri, row in enumerate(grid):
             ci = 0
             for kind, attrs, runs in row:
                 if ci >= ncol: break
                 cs = re.search(r'colspan="(\d+)"', attrs)
-                if cs:                      # 結合セルは幅の判断材料にしない
+                if cs:
                     ci += int(cs.group(1)); continue
                 n = sum(len(r[0]) for r in runs)
-                # 見出し行は幅の判断にほぼ使わない（列名の長さより値の量を優先する）
                 cols[ci].append(n * (0.25 if (kind == 'h' or ri == 0) else 1.0))
                 ci += 1
-        # 代表値: 平均寄り。長文が1行だけの列を過大評価しない
         rep = []
         for c in cols:
             vals = [x for x in c if x > 0] or c
             if not vals: rep.append(3.0); continue
             avg = sum(vals)/len(vals); mx = max(vals)
             rep.append(max(2.0, (avg*3 + mx)/4))
-        # 列が多い表は本文幅に収めると各列が潰れるので、幅の目標を広げる。
-        # 印刷時に右端が切れてもよい前提（画面で読むことを優先する）。
         target = self.W * self.widen(ncol)
-        # 差を圧縮しつつ配分する。指数を上げるほど文字量の差が幅に出る
         w = [r ** self.WIDTH_EXP for r in rep]
         tot = sum(w) or 1.0
         raw = [target * x / tot for x in w]
-        # 下限・上限を課してから再正規化
         lo, hi = 1.4, target * 0.62
         adj = [min(hi, max(lo, x)) for x in raw]
         t2 = sum(adj) or 1.0
         return [target * x / t2 for x in adj]
 
     def widen(self, ncol):
-        """列数に応じた幅の倍率。5列以上で本文幅を超えて広げる。"""
         if ncol <= 4:
             return 1.0
         return min(self.MAXWIDEN, 1.0 + (ncol - 4) * self.WIDEN_STEP)
@@ -379,7 +348,7 @@ class Builder:
         grid_el = OxmlElement('w:tblGrid')
         for wcm in widths:
             gc = OxmlElement('w:gridCol')
-            gc.set(qn('w:w'), str(int(wcm * 567)))   # cm → twips
+            gc.set(qn('w:w'), str(int(wcm * 567)))
             grid_el.append(gc)
         t._tbl.insert(1, grid_el)
         for i, row in enumerate(grid):
@@ -446,7 +415,6 @@ def build(html, figs, out, title_override=None):
 
     B = Builder(doc, usable)
 
-    # 表紙: .cover があればそこから、無ければ <title> と h1
     cover = re.search(r'<div class="cover">([\s\S]*?)</div>\s*(?=<section|</div>)', html)
     if cover:
         c = cover.group(1)
@@ -462,7 +430,6 @@ def build(html, figs, out, title_override=None):
             t = re.sub(r"<br\s*/?>", "\n", meta.group(1))
             B.para("\n".join(clean(x) for x in re.sub(r'<[^>]+>','',t).split("\n") if clean(x)),
                    size=10.5, color=INK_SOFT, ls=1.7)
-        # 目次
         toc = re.findall(r'<li><a href="#[^"]*">([\s\S]*?)</a></li>', c)
         if toc:
             B.h2("目次")
@@ -508,7 +475,7 @@ def build(html, figs, out, title_override=None):
     secs_raw = re.findall(r'<section[^>]*>[\s\S]*?</section>', html)
     has_chapmark = any('class="chapmark"' in x for x in secs_raw)
     secs = re.findall(r'<section[^>]*>([\s\S]*?)</section>', html)
-    if not secs:   # section が無い文書は body 全体を1章として扱う
+    if not secs:
         body = re.search(r'<body[^>]*>([\s\S]*?)</body>', html)
         secs = [body.group(1) if body else html]
 
